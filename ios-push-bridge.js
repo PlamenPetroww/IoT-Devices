@@ -7,6 +7,7 @@
   "use strict";
 
   var listenerBound = false;
+  var unlinked = false;
 
   function isIosApp() {
     try {
@@ -39,7 +40,7 @@
   }
 
   async function saveToken(userPath, db, token) {
-    if (!userPath || !db || !token) return false;
+    if (unlinked || !userPath || !db || !token) return false;
     var key = tokenKey(token);
     var ref = db.ref(userPath + "/pushTokens");
     var snap = await ref.once("value");
@@ -119,8 +120,50 @@
     return saveToken(userPath, db, result.token);
   }
 
+  async function unlink(userPath, db) {
+    if (!isIosApp() || !userPath || !db) return false;
+    unlinked = true;
+    var messaging = plugin();
+    var token = "";
+    if (messaging && typeof messaging.getToken === "function") {
+      try {
+        var result = await messaging.getToken();
+        if (result && result.token) token = String(result.token);
+      } catch (_) {}
+    }
+    var storedKey = "";
+    try {
+      storedKey = global.localStorage.getItem("auraIosPushKey") || "";
+    } catch (_) {}
+    var key = token ? tokenKey(token) : storedKey;
+    var ref = db.ref(userPath + "/pushTokens");
+    var snap = await ref.once("value");
+    var all = snap.val() || {};
+    var removals = [];
+    Object.keys(all).forEach(function (k) {
+      var row = all[k];
+      if (!row || row.platform !== "ios") return;
+      if ((token && String(row.token || "") === token) || (key && k === key)) {
+        removals.push(ref.child(k).remove());
+      }
+    });
+    await Promise.all(removals);
+    try {
+      global.localStorage.removeItem("auraIosPushKey");
+    } catch (_) {}
+    if (messaging && typeof messaging.deleteToken === "function") {
+      try {
+        await messaging.deleteToken();
+      } catch (err) {
+        console.warn("[ios-push] deleteToken failed", err);
+      }
+    }
+    return true;
+  }
+
   global.AuraIosPush = {
     isIosApp: isIosApp,
     register: register,
+    unlink: unlink,
   };
 })(window);

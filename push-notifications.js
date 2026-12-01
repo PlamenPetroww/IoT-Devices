@@ -425,10 +425,17 @@
     }
   }
 
-  // Android: on logout this phone must stop receiving the account's alerts.
-  // Remove this device's link/token from the account and tell the native app to
-  // forget the user (it otherwise keeps polling and re-linking itself).
+  // On logout this phone must stop receiving the account's alerts.
+  // iPhone: delete only this phone's token. Android: remove this device's link.
   async function unlinkDeviceOnLogout() {
+    if (isAuraIosApp() && global.AuraIosPush && typeof global.AuraIosPush.unlink === "function") {
+      try {
+        await global.AuraIosPush.unlink(state.userPath, state.db);
+      } catch (err) {
+        console.warn("[push] ios unlink on logout failed:", err);
+      }
+      return;
+    }
     if (!isAuraAndroidTwa()) return;
     var userKey = (state.userPath || "").replace(/^users\//, "");
     var deviceId = null;

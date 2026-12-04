@@ -254,7 +254,11 @@
       }
       auth.onAuthStateChanged((user) => {
         if (!user) {
-          window.location.href = "login.html";
+          var loggedOut = false;
+          try {
+            loggedOut = sessionStorage.getItem("auraLogout") === "1";
+          } catch (_) {}
+          window.location.href = loggedOut ? "login.html?logout=1" : "login.html";
           return;
         }
         var emailEl = document.getElementById("userEmail");
@@ -373,6 +377,9 @@
         }
         document.getElementById("logoutBtn").addEventListener("click", (e) => {
           closeHeaderMenu();
+          try {
+            sessionStorage.setItem("auraLogout", "1");
+          } catch (_) {}
           var unlinkPush =
             window.AuraPush && window.AuraPush.unlinkDeviceOnLogout
               ? Promise.race([
@@ -381,11 +388,14 @@
                 ])
               : Promise.resolve();
           unlinkPush
-            .catch(() => {})
-            .then(() => auth.signOut())
-            .catch(() => {})
-            .finally(() => {
-              window.location.href = "login.html";
+            .catch(function () {})
+            .then(function () { return auth.signOut(); })
+            .catch(function () {})
+            .then(function () {
+              try {
+                sessionStorage.setItem("auraLogout", "1");
+              } catch (_) {}
+              window.location.replace("login.html?logout=1");
             });
         });
         const modeHome = document.getElementById("modeHome");
